@@ -1,0 +1,476 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>2PP Parking Queue Dashboard</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0f1117; color: #e0e0e0; min-height: 100vh; }
+
+    /* Header */
+    .header { background: linear-gradient(135deg, #1a1f2e, #232b3e); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #ff9900; }
+    .header-left { display: flex; align-items: center; gap: 12px; }
+    .amazon-logo { font-size: 22px; font-weight: 800; color: #ff9900; letter-spacing: -1px; }
+    .header-title { font-size: 16px; font-weight: 600; color: #fff; }
+    .header-subtitle { font-size: 12px; color: #8a9bb0; }
+    .header-right { display: flex; align-items: center; gap: 16px; }
+    .live-badge { background: #00c853; color: #fff; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 12px; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
+    .clock { font-size: 14px; color: #ff9900; font-weight: 600; }
+
+    /* Store Selector */
+    .store-bar { background: #1a1f2e; padding: 12px 24px; display: flex; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid #2a3347; }
+    .store-btn { padding: 8px 18px; border-radius: 20px; border: 2px solid #2a3347; background: transparent; color: #8a9bb0; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    .store-btn:hover { border-color: #ff9900; color: #ff9900; }
+    .store-btn.active { background: #ff9900; border-color: #ff9900; color: #0f1117; }
+
+    /* Main Layout */
+    .main { padding: 20px 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media(max-width:900px){ .main { grid-template-columns: 1fr; } }
+
+    /* Cards */
+    .card { background: #1a1f2e; border-radius: 12px; padding: 20px; border: 1px solid #2a3347; }
+    .card-title { font-size: 13px; font-weight: 700; color: #8a9bb0; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+    .card-title .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .dot-green { background: #00c853; }
+    .dot-orange { background: #ff9900; }
+    .dot-blue { background: #2979ff; }
+    .dot-red { background: #ff1744; }
+
+    /* KPI Row */
+    .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; grid-column: 1 / -1; }
+    @media(max-width:700px){ .kpi-row { grid-template-columns: repeat(2,1fr); } }
+    .kpi-card { background: #1a1f2e; border-radius: 12px; padding: 16px; border: 1px solid #2a3347; text-align: center; }
+    .kpi-value { font-size: 32px; font-weight: 800; margin-bottom: 4px; }
+    .kpi-label { font-size: 11px; color: #8a9bb0; text-transform: uppercase; letter-spacing: 0.5px; }
+    .kpi-sub { font-size: 11px; margin-top: 4px; }
+    .green { color: #00c853; }
+    .orange { color: #ff9900; }
+    .red { color: #ff1744; }
+    .blue { color: #2979ff; }
+    .white { color: #fff; }
+
+    /* Capacity Bar */
+    .capacity-section { margin-bottom: 16px; }
+    .capacity-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+    .capacity-bar-bg { background: #2a3347; border-radius: 8px; height: 18px; overflow: hidden; }
+    .capacity-bar-fill { height: 100%; border-radius: 8px; transition: width 0.5s ease; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; font-size: 11px; font-weight: 700; color: #fff; }
+
+    /* Queue Table */
+    .queue-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .queue-table th { background: #232b3e; color: #8a9bb0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; padding: 10px 12px; text-align: left; }
+    .queue-table td { padding: 10px 12px; border-bottom: 1px solid #2a3347; }
+    .queue-table tr:last-child td { border-bottom: none; }
+    .queue-table tr:hover td { background: #232b3e; }
+    .status-badge { display: inline-block; padding: 3px 10px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+    .status-waiting { background: #1a3a5c; color: #2979ff; }
+    .status-picking { background: #3a2a00; color: #ff9900; }
+    .status-delivery { background: #0a3a1a; color: #00c853; }
+    .status-standby { background: #2a1a3a; color: #aa00ff; }
+    .status-called { background: #3a1a00; color: #ff6d00; }
+
+    /* Alert Panel */
+    .alert-list { display: flex; flex-direction: column; gap: 10px; }
+    .alert-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border-radius: 8px; border-left: 4px solid; }
+    .alert-critical { background: #2a0a0a; border-color: #ff1744; }
+    .alert-high { background: #2a1a00; border-color: #ff9900; }
+    .alert-good { background: #0a2a0a; border-color: #00c853; }
+    .alert-icon { font-size: 18px; }
+    .alert-text { flex: 1; }
+    .alert-title { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+    .alert-desc { font-size: 12px; color: #8a9bb0; }
+    .alert-time { font-size: 11px; color: #5a6a7a; margin-top: 4px; }
+
+    /* Communication Templates */
+    .comm-section { display: flex; flex-direction: column; gap: 10px; }
+    .comm-card { background: #232b3e; border-radius: 8px; padding: 14px; border: 1px solid #2a3347; }
+    .comm-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .comm-from { font-size: 11px; font-weight: 700; color: #ff9900; text-transform: uppercase; }
+    .comm-copy-btn { background: #2a3347; border: none; color: #8a9bb0; font-size: 11px; padding: 4px 10px; border-radius: 6px; cursor: pointer; transition: all 0.2s; }
+    .comm-copy-btn:hover { background: #ff9900; color: #0f1117; }
+    .comm-text { font-size: 13px; color: #c0ccd8; line-height: 1.5; }
+    .comm-input { background: #1a1f2e; border: 1px solid #2a3347; color: #e0e0e0; padding: 6px 10px; border-radius: 6px; font-size: 13px; width: 60px; text-align: center; }
+
+    /* Check-in Form */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media(max-width:600px){ .form-grid { grid-template-columns: 1fr; } }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group label { font-size: 12px; color: #8a9bb0; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+    .form-group input, .form-group select { background: #232b3e; border: 1px solid #2a3347; color: #e0e0e0; padding: 10px 12px; border-radius: 8px; font-size: 13px; outline: none; transition: border-color 0.2s; }
+    .form-group input:focus, .form-group select:focus { border-color: #ff9900; }
+    .form-group select option { background: #232b3e; }
+    .btn-primary { background: #ff9900; color: #0f1117; border: none; padding: 12px 24px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.2s; width: 100%; margin-top: 8px; }
+    .btn-primary:hover { background: #ffb300; transform: translateY(-1px); }
+    .btn-secondary { background: transparent; color: #ff9900; border: 2px solid #ff9900; padding: 10px 20px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s; }
+    .btn-secondary:hover { background: #ff9900; color: #0f1117; }
+
+    /* Point B Dispatch */
+    .dispatch-section { display: flex; flex-direction: column; gap: 12px; }
+    .dispatch-row { display: flex; align-items: center; justify-content: space-between; padding: 12px; background: #232b3e; border-radius: 8px; }
+    .dispatch-info { flex: 1; }
+    .dispatch-name { font-size: 14px; font-weight: 600; color: #fff; }
+    .dispatch-meta { font-size: 12px; color: #8a9bb0; margin-top: 2px; }
+    .dispatch-wait { font-size: 13px; font-weight: 700; }
+    .btn-dispatch { background: #00c853; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s; }
+    .btn-dispatch:hover { background: #00e676; }
+    .btn-dispatch-all { background: #2979ff; color: #fff; border: none; padding: 10px 20px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s; width: 100%; margin-top: 8px; }
+    .btn-dispatch-all:hover { background: #448aff; }
+
+    /* KPI Summary */
+    .kpi-summary-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+    .kpi-mini { background: #232b3e; border-radius: 8px; padding: 12px; text-align: center; }
+    .kpi-mini-val { font-size: 22px; font-weight: 800; }
+    .kpi-mini-label { font-size: 11px; color: #8a9bb0; margin-top: 2px; }
+
+    /* Toast */
+    .toast { position: fixed; bottom: 24px; right: 24px; background: #232b3e; border: 1px solid #ff9900; color: #fff; padding: 14px 20px; border-radius: 10px; font-size: 14px; font-weight: 600; z-index: 9999; opacity: 0; transform: translateY(20px); transition: all 0.3s; pointer-events: none; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    /* Scrollable table container */
+    .table-wrap { overflow-x: auto; max-height: 320px; overflow-y: auto; }
+    .table-wrap::-webkit-scrollbar { width: 6px; height: 6px; }
+    .table-wrap::-webkit-scrollbar-track { background: #1a1f2e; }
+    .table-wrap::-webkit-scrollbar-thumb { background: #2a3347; border-radius: 3px; }
+
+    /* Full width card */
+    .full-width { grid-column: 1 / -1; }
+
+    /* Section divider */
+    .section-divider { grid-column: 1 / -1; border: none; border-top: 1px solid #2a3347; margin: 4px 0; }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 4px; margin-bottom: 16px; background: #232b3e; border-radius: 8px; padding: 4px; }
+    .tab-btn { flex: 1; padding: 8px; border: none; background: transparent; color: #8a9bb0; font-size: 12px; font-weight: 600; border-radius: 6px; cursor: pointer; transition: all 0.2s; }
+    .tab-btn.active { background: #ff9900; color: #0f1117; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-left">
+    <div class="amazon-logo">amazon</div>
+    <div>
+      <div class="header-title">2PP Parking Queue Management</div>
+      <div class="header-subtitle">Amazon Now · Last Mile Operations · MENA</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <span class="live-badge">● LIVE</span>
+    <span class="clock" id="clock">--:--:--</span>
+  </div>
+</div>
+
+<!-- Store Selector -->
+<div class="store-bar">
+  <button class="store-btn active" onclick="selectStore('marina')">🏬 Marina Mall</button>
+  <button class="store-btn" onclick="selectStore('jlt')">🏬 JLT</button>
+  <button class="store-btn" onclick="selectStore('qdb7')">🏬 QDB7</button>
+  <button class="store-btn" onclick="selectStore('reem')">🏬 Reem Island</button>
+</div>
+
+<!-- Main Grid -->
+<div class="main">
+
+  <!-- KPI Row -->
+  <div class="kpi-row">
+    <div class="kpi-card">
+      <div class="kpi-value green" id="kpi-point-a">0</div>
+      <div class="kpi-label">Point A Active</div>
+      <div class="kpi-sub orange" id="kpi-point-a-cap">/ 15 slots</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-value orange" id="kpi-point-b">0</div>
+      <div class="kpi-label">Point B Standby</div>
+      <div class="kpi-sub" style="color:#8a9bb0">Waiting dispatch</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-value blue" id="kpi-on-delivery">0</div>
+      <div class="kpi-label">On Delivery</div>
+      <div class="kpi-sub" style="color:#8a9bb0">Active riders</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-value white" id="kpi-total">0</div>
+      <div class="kpi-label">Total Riders</div>
+      <div class="kpi-sub green" id="kpi-otp">OTP: --%</div>
+    </div>
+  </div>
+
+  <!-- Point A Queue -->
+  <div class="card">
+    <div class="card-title"><span class="dot dot-green"></span>Point A Queue — Primary Parking</div>
+    <div class="capacity-section">
+      <div class="capacity-label">
+        <span>Capacity Utilization</span>
+        <span id="cap-text" class="orange">0 / 15 slots</span>
+      </div>
+      <div class="capacity-bar-bg">
+        <div class="capacity-bar-fill" id="cap-bar" style="width:0%;background:#00c853;">0%</div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="queue-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Rider</th>
+            <th>DSP</th>
+            <th>Status</th>
+            <th>Wait</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="point-a-tbody">
+          <tr><td colspan="6" style="text-align:center;color:#5a6a7a;padding:20px;">No riders at Point A</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Point B Standby -->
+  <div class="card">
+    <div class="card-title"><span class="dot dot-orange"></span>Point B Standby — Overflow Parking</div>
+    <div class="dispatch-section" id="point-b-list">
+      <div style="text-align:center;color:#5a6a7a;padding:20px;">No riders at Point B</div>
+    </div>
+    <button class="btn-dispatch-all" onclick="dispatchAll()">⚡ Dispatch All to Point A</button>
+  </div>
+
+  <!-- Alerts -->
+  <div class="card">
+    <div class="card-title"><span class="dot dot-red"></span>Smart Alerts</div>
+    <div class="alert-list" id="alert-list">
+      <div class="alert-item alert-good">
+        <span class="alert-icon">✅</span>
+        <div class="alert-text">
+          <div class="alert-title" style="color:#00c853">System Ready</div>
+          <div class="alert-desc">All systems operational. No active alerts.</div>
+          <div class="alert-time">Just now</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Communication Templates -->
+  <div class="card">
+    <div class="card-title"><span class="dot dot-blue"></span>Communication Templates</div>
+    <div class="comm-section">
+      <div class="comm-card">
+        <div class="comm-header">
+          <span class="comm-from">YM-A → YM-B</span>
+          <button class="comm-copy-btn" onclick="copyComm('comm1')">Copy</button>
+        </div>
+        <div class="comm-text" id="comm1">Point A has <input class="comm-input" id="slots-avail" value="3" type="number" min="1" max="20" oninput="updateComm()"> slots available — Send riders to Point A now.</div>
+      </div>
+      <div class="comm-card">
+        <div class="comm-header">
+          <span class="comm-from">YM-A → YM-B (Orders)</span>
+          <button class="comm-copy-btn" onclick="copyComm('comm2')">Copy</button>
+        </div>
+        <div class="comm-text" id="comm2"><input class="comm-input" id="orders-pending" value="5" type="number" min="1" max="50" oninput="updateComm()"> orders pending pickup — Need more riders at Point A urgently.</div>
+      </div>
+      <div class="comm-card">
+        <div class="comm-header">
+          <span class="comm-from">YM-A → YM-B (Full)</span>
+          <button class="comm-copy-btn" onclick="copyComm('comm3')">Copy</button>
+        </div>
+        <div class="comm-text" id="comm3">Point A FULL — Hold all riders at Point B. Do not dispatch until further notice.</div>
+      </div>
+      <div class="comm-card">
+        <div class="comm-header">
+          <span class="comm-from">YM-B → YM-A</span>
+          <button class="comm-copy-btn" onclick="copyComm('comm4')">Copy</button>
+        </div>
+        <div class="comm-text" id="comm4">Point B has <input class="comm-input" id="standby-count" value="4" type="number" min="1" max="50" oninput="updateComm()"> riders on standby — Ready to dispatch on your signal.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rider Check-in -->
+  <div class="card">
+    <div class="card-title"><span class="dot dot-green"></span>Rider Check-In</div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('checkin','tab-checkin')">Check In</button>
+      <button class="tab-btn" onclick="switchTab('assign','tab-assign')">Assign Order</button>
+      <button class="tab-btn" onclick="switchTab('return','tab-return')">Return</button>
+    </div>
+
+    <!-- Check In Tab -->
+    <div class="tab-content active" id="tab-checkin">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Rider Name</label>
+          <input type="text" id="rider-name" placeholder="e.g. Ahmed Al Rashid" />
+        </div>
+        <div class="form-group">
+          <label>Rider ID</label>
+          <input type="text" id="rider-id" placeholder="e.g. R-1042" />
+        </div>
+        <div class="form-group">
+          <label>DSP Partner</label>
+          <select id="rider-dsp">
+            <option value="">Select DSP</option>
+            <option>SBDS</option>
+            <option>SYDZ</option>
+            <option>Drive Terra</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Vehicle Type</label>
+          <select id="rider-vehicle">
+            <option value="">Select Type</option>
+            <option>Motorcycle</option>
+            <option>Bicycle</option>
+            <option>Car</option>
+            <option>E-Bike</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn-primary" onclick="checkInRider()">✅ Check In Rider</button>
+    </div>
+
+    <!-- Assign Order Tab -->
+    <div class="tab-content" id="tab-assign">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Select Rider (Point A)</label>
+          <select id="assign-rider-select">
+            <option value="">Select Rider</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Order ID</label>
+          <input type="text" id="assign-order-id" placeholder="e.g. ORD-20260304-001" />
+        </div>
+      </div>
+      <button class="btn-primary" onclick="assignOrder()">📦 Assign Order</button>
+    </div>
+
+    <!-- Return Tab -->
+    <div class="tab-content" id="tab-return">
+      <div class="form-group" style="margin-bottom:12px;">
+        <label>Rider Returning from Delivery</label>
+        <select id="return-rider-select">
+          <option value="">Select Rider</option>
+        </select>
+      </div>
+      <button class="btn-primary" onclick="returnRider()">🔄 Mark Returned → Send to Point B</button>
+    </div>
+  </div>
+
+  <!-- Daily KPI Summary -->
+  <div class="card full-width">
+    <div class="card-title"><span class="dot dot-blue"></span>Daily Performance Summary — <span id="summary-store-name">Marina Mall</span></div>
+    <div class="kpi-summary-grid">
+      <div class="kpi-mini">
+        <div class="kpi-mini-val green" id="sum-total-riders">0</div>
+        <div class="kpi-mini-label">Total Riders Today</div>
+      </div>
+      <div class="kpi-mini">
+        <div class="kpi-mini-val orange" id="sum-orders">0</div>
+        <div class="kpi-mini-label">Orders Assigned</div>
+      </div>
+      <div class="kpi-mini">
+        <div class="kpi-mini-val blue" id="sum-dispatches">0</div>
+        <div class="kpi-mini-label">Point B Dispatches</div>
+      </div>
+      <div class="kpi-mini">
+        <div class="kpi-mini-val white" id="sum-avg-wait">0 min</div>
+        <div class="kpi-mini-label">Avg Wait Time (Point B)</div>
+      </div>
+      <div class="kpi-mini">
+        <div class="kpi-mini-val green" id="sum-otp">--%</div>
+        <div class="kpi-mini-label">OTP</div>
+      </div>
+      <div class="kpi-mini">
+        <div class="kpi-mini-val" id="sum-cap-util" style="color:#ff9900">0%</div>
+        <div class="kpi-mini-label">Avg Capacity Util</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+  // ─── Store Config ───────────────────────────────────────────────
+  const STORES = {
+    marina: { name: 'Marina Mall', capacity: 15, location: 'Dubai Marina' },
+    jlt:    { name: 'JLT',         capacity: 12, location: 'Jumeirah Lake Towers' },
+    qdb7:   { name: 'QDB7',        capacity: 10, location: 'Qatar' },
+    reem:   { name: 'Reem Island', capacity: 15, location: 'Abu Dhabi' }
+  };
+
+  // ─── State ──────────────────────────────────────────────────────
+  let currentStore = 'marina';
+  let state = {};
+  let dailyStats = {};
+
+  function initState(store) {
+    if (!state[store]) {
+      state[store] = { pointA: [], pointB: [] };
+    }
+    if (!dailyStats[store]) {
+      dailyStats[store] = { totalRiders: 0, ordersAssigned: 0, dispatches: 0, waitTimes: [], otp: null };
+    }
+  }
+
+  function getState() { return state[currentStore]; }
+  function getStats() { return dailyStats[currentStore]; }
+
+  // ─── Clock ──────────────────────────────────────────────────────
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').textContent = now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Dubai' });
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // ─── Store Selection ────────────────────────────────────────────
+  function selectStore(store) {
+    currentStore = store;
+    initState(store);
+    document.querySelectorAll('.store-btn').forEach(b => b.classList.remove('active'));
+    event.target.classList.add('active');
+    document.getElementById('summary-store-name').textContent = STORES[store].name;
+    renderAll();
+  }
+
+  // ─── Render All ─────────────────────────────────────────────────
+  function renderAll() {
+    renderKPIs();
+    renderCapacityBar();
+    renderPointATable();
+    renderPointBList();
+    renderAlerts();
+    renderAssignDropdown();
+    renderReturnDropdown();
+    renderSummary();
+  }
+
+  // ─── KPIs ───────────────────────────────────────────────────────
+  function renderKPIs() {
+    const s = getState();
+    const cap = STORES[currentStore].capacity;
+    const pointACount = s.pointA.length;
+    const pointBCount = s.pointB.length;
+    const onDelivery = s.pointA.filter(r => r.status === 'On Delivery').length;
+    const total = pointACount + pointBCount + onDelivery;
+
+    document.getElementById('kpi-point-a').textContent = pointACount;
+    document.getElementById('kpi-point-a-cap').textContent = '/ ' + cap + ' slots';
+    document.getElementById('kpi-point-b').textContent = pointBCount;
+    document.getElementById('kpi-on-delivery').textContent = onDelivery;
+    document.getElementById('kpi-total').textContent = total;
+    document.getElementById('kpi-otp').textContent = 'OTP: ' + (getStats().otp !== null ? getStats().otp + '%' : '--%');
+  }
+
+  // ─── Capacity Bar ───────────────────────────────────────────────
+  function renderCapacityBar() {
